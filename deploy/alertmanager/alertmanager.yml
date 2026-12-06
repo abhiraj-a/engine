@@ -1,0 +1,32 @@
+# Alert emails. __SMTP_HOST__ etc. are filled in from the environment when the container starts
+# (see docker-compose.yml); by default they point at Mailpit, a local test inbox.
+global:
+  smtp_smarthost: "__SMTP_HOST__"
+  smtp_from: "Engine Alerts <__SMTP_FROM__>"
+  smtp_auth_username: "__SMTP_USER__"
+  smtp_auth_password: "__SMTP_PASSWORD__"
+  smtp_require_tls: __SMTP_TLS__
+
+templates:
+  - /etc/alertmanager/email.tmpl
+
+route:
+  receiver: none
+  group_by: [alertname]
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 1h
+  routes:
+    - matchers: ['notify="email"']
+      receiver: engine-team
+
+receivers:
+  - name: none
+  - name: engine-team
+    email_configs:
+      - to: "__ALERT_EMAIL__"
+        send_resolved: true
+        headers:
+          Subject: '{{ template "engine.subject" . }}'
+        html: '{{ template "engine.html" . }}'
+        text: '{{ template "engine.text" . }}'

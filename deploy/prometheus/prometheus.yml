@@ -1,0 +1,30 @@
+global:
+  scrape_interval: 2s
+  evaluation_interval: 5s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: engine-gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["gateway:8081"]
+
+  # The application servers report their own CPU, memory and queue (read from their cgroups).
+  - job_name: app-servers
+    static_configs:
+      - targets: ["backend-1:9000", "backend-2:9000", "backend-3:9000", "backend-4:9000"]
+
+  - job_name: engine-ml
+    static_configs:
+      - targets: ["ml:9500"]
+
+  - job_name: traffic
+    static_configs:
+      - targets: ["traffic:9600"]
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]

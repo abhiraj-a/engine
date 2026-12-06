@@ -1,0 +1,1466 @@
+{
+ "title": "Engine",
+ "pages": {
+  "dashboard": {
+   "title": "Dashboard",
+   "panels": [
+    {
+     "type": "stat",
+     "title": "Requests / s",
+     "expr": "sum(rate(traffic_requests_total[10s])) or vector(0)",
+     "unit": "reqps",
+     "decimals": 1,
+     "thresholds": [
+      [
+       null,
+       "#1f60c4"
+      ]
+     ],
+     "desc": "All requests the clients are sending right now (average of the last 10 s). 0 until you start traffic on the Load test page.",
+     "grid": {
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "stat",
+     "title": "Requests since start",
+     "expr": "sum(traffic_requests_total) or vector(0)",
+     "unit": "none",
+     "decimals": 0,
+     "thresholds": [
+      [
+       null,
+       "#3d4048"
+      ]
+     ],
+     "spark": false,
+     "desc": "Every request sent through the gateway since the traffic service started. Counts up as requests are sent.",
+     "grid": {
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "stat",
+     "title": "Users served",
+     "expr": "sum(rate(traffic_requests_total{client!=\"scraper-bot\", result=\"ok\"}[10s])) / sum(rate(traffic_requests_total{client!=\"scraper-bot\"}[10s]))",
+     "unit": "percentunit",
+     "desc": "Share of the normal users' requests (web-app, mobile-app, partner-api) answered successfully, last 10 s.",
+     "thresholds": [
+      [
+       null,
+       "#ec4647"
+      ],
+      [
+       0.8,
+       "#f47230"
+      ],
+      [
+       0.95,
+       "#008a17"
+      ]
+     ],
+     "decimals": 0,
+     "grid": {
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 5
+     },
+     "empty": "no traffic"
+    },
+    {
+     "type": "stat",
+     "title": "Response time (p95)",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(traffic_response_seconds_bucket{client!=\"scraper-bot\"}[10s])))",
+     "unit": "s",
+     "desc": "95 % of the normal users' successful requests were answered within this time, last 10 s.",
+     "thresholds": [
+      [
+       null,
+       "#008a17"
+      ],
+      [
+       0.3,
+       "#f47230"
+      ],
+      [
+       1,
+       "#ec4647"
+      ]
+     ],
+     "decimals": 2,
+     "grid": {
+      "x": 12,
+      "y": 0,
+      "w": 4,
+      "h": 5
+     },
+     "empty": "-"
+    },
+    {
+     "type": "stat",
+     "title": "Failed / s",
+     "expr": "sum(rate(traffic_requests_total{result=~\"failed|timeout\"}[10s])) or vector(0)",
+     "unit": "reqps",
+     "desc": "Requests from anyone that got a server error or no answer within 8 s.",
+     "thresholds": [
+      [
+       null,
+       "#008a17"
+      ],
+      [
+       1,
+       "#f47230"
+      ],
+      [
+       10,
+       "#ec4647"
+      ]
+     ],
+     "decimals": 1,
+     "grid": {
+      "x": 16,
+      "y": 0,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "stat",
+     "title": "Protection",
+     "expr": "max(traffic_protection)",
+     "unit": "none",
+     "desc": "ON: adaptive rate limiting, trust scores, health-score routing, prediction and pre-scaling. OFF: a traditional gateway on the same servers - round robin plus a circuit breaker, no adaptive limits, no AI.",
+     "thresholds": [
+      [
+       null,
+       "#8e8e8e"
+      ]
+     ],
+     "decimals": 0,
+     "grid": {
+      "x": 20,
+      "y": 0,
+      "w": 4,
+      "h": 5
+     },
+     "mapping": {
+      "1": [
+       "ON",
+       "#008a17"
+      ],
+      "0": [
+       "OFF",
+       "#ec4647"
+      ]
+     }
+    },
+    {
+     "type": "flow",
+     "title": "Clients",
+     "color": "#257de0",
+     "desc": "Requests per second arriving from the clients (traffic service).",
+     "grid": {
+      "x": 0,
+      "y": 5,
+      "w": 4,
+      "h": 6
+     },
+     "rows": [
+      {
+       "name": "normal users",
+       "expr": "sum(rate(traffic_requests_total{client!=\"scraper-bot\"}[10s])) or vector(0)",
+       "unit": "reqps",
+       "color": "#5794f2"
+      },
+      {
+       "name": "scraper-bot",
+       "expr": "sum(rate(traffic_requests_total{client=\"scraper-bot\"}[10s])) or vector(0)",
+       "unit": "reqps",
+       "color": "#ff7383"
+      }
+     ]
+    },
+    {
+     "type": "flow",
+     "title": "Rate limiter",
+     "color": "#f47230",
+     "desc": "Token buckets per client. The total limit adapts to the servers' response times; each client's share is scaled by its trust score, so low-trust clients are cut first.",
+     "grid": {
+      "x": 5,
+      "y": 5,
+      "w": 5,
+      "h": 6
+     },
+     "rows": [
+      {
+       "name": "let through /s",
+       "expr": "sum(rate(engine_requests_total{route=\"shop\", outcome=~\"forwarded|upstream_error|upstream_timeout\"}[10s])) or vector(0)",
+       "unit": "reqps",
+       "color": "#008a17"
+      },
+      {
+       "name": "turned away /s",
+       "expr": "sum(rate(engine_requests_total{route=\"shop\", outcome=~\"shed|quota_exceeded|circuit_open\"}[10s])) or vector(0)",
+       "unit": "reqps",
+       "color": "#f2a600"
+      },
+      {
+       "name": "restricted clients",
+       "expr": "sum(ml_client_restricted) or vector(0)",
+       "unit": "none",
+       "color": "#ee7fac"
+      }
+     ]
+    },
+    {
+     "type": "flow",
+     "title": "AI predictor",
+     "color": "#6a4ce2",
+     "desc": "Holt's damped-trend forecast of demand, compared with the capacity measured from the servers' CPU cost per request. Predicted overload brings the standby server online.",
+     "grid": {
+      "x": 11,
+      "y": 5,
+      "w": 5,
+      "h": 6
+     },
+     "rows": [
+      {
+       "name": "demand now /s",
+       "expr": "ml_demand_rps{kind=\"trusted_smoothed\"}",
+       "unit": "reqps",
+       "color": "#257de0"
+      },
+      {
+       "name": "forecast in 30 s",
+       "expr": "ml_forecast_rps{horizon=\"30s\"}",
+       "unit": "reqps",
+       "color": "#6a4ce2"
+      },
+      {
+       "name": "capacity /s",
+       "expr": "ml_capacity_rps > 0",
+       "unit": "reqps",
+       "color": "#73bf69"
+      }
+     ]
+    },
+    {
+     "type": "flow",
+     "title": "Load balancer",
+     "color": "#008a17",
+     "desc": "Each server gets a 0-100 health score from CPU, memory, queue, response time, errors and network latency; requests go to the healthier of two random servers.",
+     "grid": {
+      "x": 17,
+      "y": 5,
+      "w": 7,
+      "h": 6
+     },
+     "rows": [
+      {
+       "name": "servers in rotation",
+       "expr": "count(engine_backend_state{route=\"shop\"} == 0) or vector(0)",
+       "unit": "none",
+       "color": "#008a17"
+      },
+      {
+       "name": "average health",
+       "expr": "avg(engine_backend_health_score{route=\"shop\"})",
+       "unit": "none",
+       "color": "#00b894"
+      },
+      {
+       "name": "server 4",
+       "expr": "max(ml_prescaled) or vector(0)",
+       "unit": "none",
+       "color": "#8e8e8e",
+       "mapping": {
+        "1": [
+         "ONLINE",
+         "#008a17"
+        ],
+        "0": [
+         "standby",
+         "#8e8e8e"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "type": "arrow",
+     "grid": {
+      "x": 4,
+      "y": 5,
+      "w": 1,
+      "h": 6
+     }
+    },
+    {
+     "type": "arrow",
+     "grid": {
+      "x": 10,
+      "y": 5,
+      "w": 1,
+      "h": 6
+     }
+    },
+    {
+     "type": "arrow",
+     "grid": {
+      "x": 16,
+      "y": 5,
+      "w": 1,
+      "h": 6
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Traffic vs capacity",
+     "unit": "reqps",
+     "grid": {
+      "x": 0,
+      "y": 11,
+      "w": 12,
+      "h": 9
+     },
+     "desc": "Grey: requests arriving. Green: let through to the servers. Teal: what the servers can handle (measured). Violet: the AI's forecast 30 s ahead.",
+     "stack": false,
+     "fill": 0,
+     "min": null,
+     "max": null,
+     "series": [
+      {
+       "expr": "sum(rate(traffic_requests_total[10s]))",
+       "legend": "arriving",
+       "color": "#8e8e8e",
+       "style": "dash",
+       "width": 1,
+       "fill": 0
+      },
+      {
+       "expr": "sum(rate(engine_requests_total{route=\"shop\", outcome=~\"forwarded|upstream_error|upstream_timeout\"}[10s]))",
+       "legend": "let through",
+       "color": "#008a17",
+       "style": "solid",
+       "width": 1,
+       "fill": 15
+      },
+      {
+       "expr": "ml_capacity_rps",
+       "legend": "capacity",
+       "color": "#00b894",
+       "style": "solid",
+       "width": 3,
+       "fill": 0
+      },
+      {
+       "expr": "ml_forecast_rps{horizon=\"30s\"}",
+       "legend": "forecast (30 s)",
+       "color": "#6a4ce2",
+       "style": "dot",
+       "width": 1,
+       "fill": 0
+      }
+     ],
+     "decimals": 1
+    },
+    {
+     "type": "feed",
+     "title": "Latest requests",
+     "grid": {
+      "x": 12,
+      "y": 11,
+      "w": 12,
+      "h": 9
+     },
+     "limit": 11,
+     "desc": "Each row is one real HTTP request sent through the gateway. The full list is on the Requests page."
+    },
+    {
+     "type": "timeseries",
+     "title": "Server CPU",
+     "unit": "percentunit",
+     "grid": {
+      "x": 0,
+      "y": 20,
+      "w": 12,
+      "h": 8
+     },
+     "desc": "Read by each server from its own cgroup, the same number `docker stats` shows. 100% = the container's CPU limit is used up: the server is overloaded.",
+     "stack": false,
+     "fill": 0,
+     "min": 0,
+     "max": 1,
+     "series": [
+      {
+       "expr": "app_cpu_utilisation",
+       "legend": "{{server}}",
+       "color": null,
+       "style": "solid",
+       "width": 1,
+       "fill": 0
+      }
+     ],
+     "colors": {
+      "server-1": "#257de0",
+      "server-2": "#f47230",
+      "server-3": "#00b894",
+      "server-4": "#f2a600"
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Normal users: what they get",
+     "unit": "reqps",
+     "grid": {
+      "x": 12,
+      "y": 20,
+      "w": 12,
+      "h": 8
+     },
+     "desc": "web-app, mobile-app and partner-api only. 'Asked to retry' answers come back instantly with Retry-After; failures and timeouts are what overload does to users without protection.",
+     "stack": true,
+     "fill": 0,
+     "min": null,
+     "max": null,
+     "series": [
+      {
+       "expr": "sum(rate(traffic_requests_total{client!=\"scraper-bot\", result=\"ok\"}[10s]))",
+       "legend": "served",
+       "color": "#008a17",
+       "style": "solid",
+       "width": 1,
+       "fill": 40
+      },
+      {
+       "expr": "sum(rate(traffic_requests_total{client!=\"scraper-bot\", result=\"limited\"}[10s]))",
+       "legend": "asked to retry",
+       "color": "#f2a600",
+       "style": "solid",
+       "width": 1,
+       "fill": 40
+      },
+      {
+       "expr": "sum(rate(traffic_requests_total{client!=\"scraper-bot\", result=~\"failed|timeout\"}[10s])) or vector(0)",
+       "legend": "failed / timed out",
+       "color": "#ec4647",
+       "style": "solid",
+       "width": 1,
+       "fill": 40
+      }
+     ],
+     "decimals": 1
+    },
+    {
+     "type": "timeseries",
+     "title": "Response time",
+     "unit": "s",
+     "grid": {
+      "x": 0,
+      "y": 28,
+      "w": 12,
+      "h": 8
+     },
+     "desc": "Normal users' successful requests.",
+     "stack": false,
+     "fill": 0,
+     "min": null,
+     "max": null,
+     "series": [
+      {
+       "expr": "histogram_quantile(0.50, sum by (le) (rate(traffic_response_seconds_bucket{client!=\"scraper-bot\"}[10s])))",
+       "legend": "median",
+       "color": "#257de0",
+       "style": "solid",
+       "width": 1,
+       "fill": 0
+      },
+      {
+       "expr": "histogram_quantile(0.95, sum by (le) (rate(traffic_response_seconds_bucket{client!=\"scraper-bot\"}[10s])))",
+       "legend": "slowest 5%",
+       "color": "#f47230",
+       "style": "solid",
+       "width": 1,
+       "fill": 0
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Servers",
+     "grid": {
+      "x": 12,
+      "y": 28,
+      "w": 12,
+      "h": 8
+     },
+     "desc": "CPU, memory and queue are reported by each server; response time, errors and the score are computed by the gateway. Standby = running but not receiving traffic.",
+     "columns": [
+      {
+       "name": "Status",
+       "expr": "max by (server) (label_replace(engine_backend_state{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\")) or on (server) (max by (server) (app_workers) * 0 + 3)",
+       "mapping": {
+        "0": [
+         "In rotation",
+         "#008a17"
+        ],
+        "1": [
+         "Struggling",
+         "#f2a600"
+        ],
+        "2": [
+         "Removed",
+         "#ec4647"
+        ],
+        "3": [
+         "Standby",
+         "#8e8e8e"
+        ]
+       }
+      },
+      {
+       "name": "Health score",
+       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))",
+       "cell": "background",
+       "thresholds": [
+        [
+         null,
+         "#ec4647"
+        ],
+        [
+         50,
+         "#f47230"
+        ],
+        [
+         75,
+         "#008a17"
+        ]
+       ]
+      },
+      {
+       "name": "CPU %",
+       "expr": "max by (server) (app_cpu_utilisation) * 100",
+       "cell": "gauge",
+       "thresholds": [
+        [
+         null,
+         "#008a17"
+        ],
+        [
+         70,
+         "#f47230"
+        ],
+        [
+         90,
+         "#ec4647"
+        ]
+       ]
+      },
+      {
+       "name": "Memory %",
+       "expr": "max by (server) (app_memory_utilisation) * 100"
+      },
+      {
+       "name": "Queue",
+       "expr": "max by (server) (app_queue_length)"
+      },
+      {
+       "name": "Response ms",
+       "expr": "max by (server) (label_replace(engine_backend_latency_ewma_seconds{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\")) * 1000"
+      },
+      {
+       "name": "Req/s",
+       "expr": "sum by (server) (label_replace(rate(engine_backend_requests{route=\"shop\"}[10s]), \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))"
+      }
+     ],
+     "by": "server",
+     "label": "Server"
+    },
+    {
+     "type": "decisions",
+     "title": "AI decisions",
+     "grid": {
+      "x": 0,
+      "y": 36,
+      "w": 12,
+      "h": 8
+     },
+     "desc": "Every automatic decision of the ML service, newest first.",
+     "kinds": {
+      "LIMIT_TIGHTENED": [
+       "Limit tightened",
+       "#ee7fac"
+      ],
+      "LIMIT_RESTORED": [
+       "Limit restored",
+       "#008a17"
+      ],
+      "OVERLOAD_PREDICTED": [
+       "Overload predicted",
+       "#f47230"
+      ],
+      "OVERLOAD_CLEARED": [
+       "Overload cleared",
+       "#008a17"
+      ],
+      "SCALE_UP": [
+       "Server added",
+       "#257de0"
+      ],
+      "SCALE_DOWN": [
+       "Server released",
+       "#8e8e8e"
+      ],
+      "MODEL_TRAINED": [
+       "Model trained",
+       "#6a4ce2"
+      ]
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Trust score per client",
+     "unit": "none",
+     "grid": {
+      "x": 12,
+      "y": 36,
+      "w": 12,
+      "h": 8
+     },
+     "desc": "1 = behaves like normal clients. Falls fast when a client's behaviour turns abnormal, recovers slowly. Below 0.5 and taking more than its share, the client's rate limit is tightened.",
+     "stack": false,
+     "fill": 0,
+     "min": 0,
+     "max": 1,
+     "series": [
+      {
+       "expr": "max by (name) (ml_client_trust)",
+       "legend": "{{name}}",
+       "color": null,
+       "style": "solid",
+       "width": 1,
+       "fill": 0
+      }
+     ],
+     "colors": {
+      "web-app": "#257de0",
+      "mobile-app": "#f47230",
+      "partner-api": "#00b894",
+      "scraper-bot": "#ee7fac"
+     },
+     "decimals": 2
+    },
+    {
+     "type": "timeseries",
+     "title": "Health score per server",
+     "unit": "none",
+     "grid": {
+      "x": 0,
+      "y": 44,
+      "w": 12,
+      "h": 8
+     },
+     "desc": "Weighted: CPU 30%, queue 20%, response time 20%, errors 15%, memory 10%, network 5%.",
+     "stack": false,
+     "fill": 0,
+     "min": 0,
+     "max": 100,
+     "series": [
+      {
+       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))",
+       "legend": "{{server}}",
+       "color": null,
+       "style": "solid",
+       "width": 1,
+       "fill": 0
+      }
+     ],
+     "colors": {
+      "server-1": "#257de0",
+      "server-2": "#f47230",
+      "server-3": "#00b894",
+      "server-4": "#f2a600"
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Requests handled per server",
+     "unit": "reqps",
+     "decimals": 1,
+     "grid": {
+      "x": 12,
+      "y": 44,
+      "w": 12,
+      "h": 8
+     },
+     "min": 0,
+     "desc": "Counted by each server itself.",
+     "series": [
+      {
+       "expr": "sum by (server) (rate(app_responses_total[10s]))",
+       "legend": "{{server}}",
+       "width": 1
+      }
+     ],
+     "colors": {
+      "server-1": "#257de0",
+      "server-2": "#f47230",
+      "server-3": "#00b894",
+      "server-4": "#f2a600"
+     }
+    }
+   ]
+  },
+  "servers": {
+   "title": "Servers",
+   "panels": [
+    {
+     "type": "table",
+     "title": "Servers",
+     "grid": {
+      "x": 0,
+      "y": 0,
+      "w": 24,
+      "h": 7
+     },
+     "desc": "CPU, memory and queue are reported by each server; response time, errors and the score are computed by the gateway. Standby = running but not receiving traffic.",
+     "columns": [
+      {
+       "name": "Status",
+       "expr": "max by (server) (label_replace(engine_backend_state{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\")) or on (server) (max by (server) (app_workers) * 0 + 3)",
+       "mapping": {
+        "0": [
+         "In rotation",
+         "#008a17"
+        ],
+        "1": [
+         "Struggling",
+         "#f2a600"
+        ],
+        "2": [
+         "Removed",
+         "#ec4647"
+        ],
+        "3": [
+         "Standby",
+         "#8e8e8e"
+        ]
+       }
+      },
+      {
+       "name": "Health score",
+       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))",
+       "cell": "background",
+       "thresholds": [
+        [
+         null,
+         "#ec4647"
+        ],
+        [
+         50,
+         "#f47230"
+        ],
+        [
+         75,
+         "#008a17"
+        ]
+       ]
+      },
+      {
+       "name": "CPU %",
+       "expr": "max by (server) (app_cpu_utilisation) * 100",
+       "cell": "gauge",
+       "thresholds": [
+        [
+         null,
+         "#008a17"
+        ],
+        [
+         70,
+         "#f47230"
+        ],
+        [
+         90,
+         "#ec4647"
+        ]
+       ]
+      },
+      {
+       "name": "Memory %",
+       "expr": "max by (server) (app_memory_utilisation) * 100"
+      },
+      {
+       "name": "Queue",
+       "expr": "max by (server) (app_queue_length)"
+      },
+      {
+       "name": "Response ms",
+       "expr": "max by (server) (label_replace(engine_backend_latency_ewma_seconds{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\")) * 1000"
+      },
+      {
+       "name": "Req/s",
+       "expr": "sum by (server) (label_replace(rate(engine_backend_requests{route=\"shop\"}[10s]), \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))"
+      }
+     ],
+     "by": "server",
+     "label": "Server"
+    },
+    {
+     "type": "timeseries",
+     "title": "Server CPU",
+     "unit": "percentunit",
+     "grid": {
+      "x": 0,
+      "y": 7,
+      "w": 12,
+      "h": 9
+     },
+     "desc": "Read by each server from its own cgroup, the same number `docker stats` shows. 100% = the container's CPU limit is used up: the server is overloaded.",
+     "stack": false,
+     "fill": 0,
+     "min": 0,
+     "max": 1,
+     "series": [
+      {
+       "expr": "app_cpu_utilisation",
+       "legend": "{{server}}",
+       "color": null,
+       "style": "solid",
+       "width": 1,
+       "fill": 0
+      }
+     ],
+     "colors": {
+      "server-1": "#257de0",
+      "server-2": "#f47230",
+      "server-3": "#00b894",
+      "server-4": "#f2a600"
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Health score per server",
+     "unit": "none",
+     "grid": {
+      "x": 12,
+      "y": 7,
+      "w": 12,
+      "h": 9
+     },
+     "desc": "Weighted: CPU 30%, queue 20%, response time 20%, errors 15%, memory 10%, network 5%.",
+     "stack": false,
+     "fill": 0,
+     "min": 0,
+     "max": 100,
+     "series": [
+      {
+       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))",
+       "legend": "{{server}}",
+       "color": null,
+       "style": "solid",
+       "width": 1,
+       "fill": 0
+      }
+     ],
+     "colors": {
+      "server-1": "#257de0",
+      "server-2": "#f47230",
+      "server-3": "#00b894",
+      "server-4": "#f2a600"
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Requests handled per server",
+     "unit": "reqps",
+     "decimals": 1,
+     "grid": {
+      "x": 0,
+      "y": 16,
+      "w": 12,
+      "h": 9
+     },
+     "min": 0,
+     "desc": "Counted by each server itself.",
+     "series": [
+      {
+       "expr": "sum by (server) (rate(app_responses_total[10s]))",
+       "legend": "{{server}}",
+       "width": 1
+      }
+     ],
+     "colors": {
+      "server-1": "#257de0",
+      "server-2": "#f47230",
+      "server-3": "#00b894",
+      "server-4": "#f2a600"
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Queue length per server",
+     "unit": "none",
+     "grid": {
+      "x": 12,
+      "y": 16,
+      "w": 12,
+      "h": 9
+     },
+     "min": 0,
+     "desc": "Requests waiting for a free worker, reported by each server.",
+     "series": [
+      {
+       "expr": "max by (server) (app_queue_length)",
+       "legend": "{{server}}",
+       "width": 1
+      }
+     ],
+     "colors": {
+      "server-1": "#257de0",
+      "server-2": "#f47230",
+      "server-3": "#00b894",
+      "server-4": "#f2a600"
+     }
+    }
+   ]
+  },
+  "clients": {
+   "title": "Clients",
+   "panels": [
+    {
+     "type": "table",
+     "title": "Clients",
+     "by": "client",
+     "label": "Client",
+     "grid": {
+      "x": 0,
+      "y": 0,
+      "w": 24,
+      "h": 6
+     },
+     "desc": "Rates are what each client sends; trust and restricted come from the ML service.",
+     "columns": [
+      {
+       "name": "Set to (req/s)",
+       "expr": "max by (client) (traffic_target_rps)",
+       "unit": "none",
+       "decimals": 1
+      },
+      {
+       "name": "Sending (req/s)",
+       "expr": "sum by (client) (rate(traffic_requests_total[10s]))",
+       "unit": "none",
+       "decimals": 1
+      },
+      {
+       "name": "Served",
+       "expr": "sum by (client) (rate(traffic_requests_total{result=\"ok\"}[10s])) / sum by (client) (rate(traffic_requests_total[10s]))",
+       "unit": "percentunit"
+      },
+      {
+       "name": "Asked to retry (req/s)",
+       "expr": "sum by (client) (rate(traffic_requests_total{result=\"limited\"}[10s]))",
+       "unit": "none",
+       "decimals": 1
+      },
+      {
+       "name": "Trust",
+       "expr": "max by (client) (label_replace(ml_client_trust, \"client\", \"$1\", \"name\", \"(.*)\"))",
+       "cell": "background",
+       "decimals": 2,
+       "thresholds": [
+        [
+         null,
+         "#c4162a"
+        ],
+        [
+         0.5,
+         "#e0752d"
+        ],
+        [
+         0.8,
+         "#37872d"
+        ]
+       ]
+      },
+      {
+       "name": "Restricted",
+       "expr": "max by (client) (label_replace(ml_client_restricted, \"client\", \"$1\", \"name\", \"(.*)\"))",
+       "mapping": {
+        "1": [
+         "yes",
+         "#ff7383"
+        ],
+        "0": [
+         "no",
+         "#8e8e8e"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "type": "timeseries",
+     "title": "Requests sent per client",
+     "unit": "reqps",
+     "decimals": 1,
+     "grid": {
+      "x": 0,
+      "y": 6,
+      "w": 12,
+      "h": 9
+     },
+     "min": 0,
+     "series": [
+      {
+       "expr": "sum by (client) (rate(traffic_requests_total[10s]))",
+       "legend": "{{client}}",
+       "width": 1
+      }
+     ],
+     "colors": {
+      "web-app": "#257de0",
+      "mobile-app": "#f47230",
+      "partner-api": "#00b894",
+      "scraper-bot": "#ee7fac"
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Trust score per client",
+     "unit": "none",
+     "grid": {
+      "x": 12,
+      "y": 6,
+      "w": 12,
+      "h": 9
+     },
+     "desc": "1 = behaves like normal clients. Falls fast when a client's behaviour turns abnormal, recovers slowly. Below 0.5 and taking more than its share, the client's rate limit is tightened.",
+     "stack": false,
+     "fill": 0,
+     "min": 0,
+     "max": 1,
+     "series": [
+      {
+       "expr": "max by (name) (ml_client_trust)",
+       "legend": "{{name}}",
+       "color": null,
+       "style": "solid",
+       "width": 1,
+       "fill": 0
+      }
+     ],
+     "colors": {
+      "web-app": "#257de0",
+      "mobile-app": "#f47230",
+      "partner-api": "#00b894",
+      "scraper-bot": "#ee7fac"
+     },
+     "decimals": 2
+    },
+    {
+     "type": "timeseries",
+     "title": "Asked to retry per client",
+     "unit": "reqps",
+     "decimals": 1,
+     "grid": {
+      "x": 0,
+      "y": 15,
+      "w": 12,
+      "h": 9
+     },
+     "min": 0,
+     "desc": "Requests the rate limiter answered with 503 + Retry-After.",
+     "series": [
+      {
+       "expr": "sum by (client) (rate(traffic_requests_total{result=\"limited\"}[10s]))",
+       "legend": "{{client}}",
+       "width": 1
+      }
+     ],
+     "colors": {
+      "web-app": "#257de0",
+      "mobile-app": "#f47230",
+      "partner-api": "#00b894",
+      "scraper-bot": "#ee7fac"
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Share given to each client",
+     "unit": "none",
+     "decimals": 2,
+     "grid": {
+      "x": 12,
+      "y": 15,
+      "w": 12,
+      "h": 9
+     },
+     "min": 0,
+     "max": 1,
+     "desc": "Multiplier the ML service applies to a client's fair share (1 = full share).",
+     "series": [
+      {
+       "expr": "max by (name) (ml_client_weight_factor)",
+       "legend": "{{name}}",
+       "width": 1
+      }
+     ],
+     "colors": {
+      "web-app": "#257de0",
+      "mobile-app": "#f47230",
+      "partner-api": "#00b894",
+      "scraper-bot": "#ee7fac"
+     }
+    }
+   ]
+  },
+  "ai": {
+   "title": "AI decisions",
+   "panels": [
+    {
+     "type": "flow",
+     "title": "AI predictor",
+     "color": "#6a4ce2",
+     "desc": "Holt's damped-trend forecast of demand, compared with the capacity measured from the servers' CPU cost per request. Predicted overload brings the standby server online.",
+     "grid": {
+      "x": 0,
+      "y": 0,
+      "w": 8,
+      "h": 6
+     },
+     "rows": [
+      {
+       "name": "demand now /s",
+       "expr": "ml_demand_rps{kind=\"trusted_smoothed\"}",
+       "unit": "reqps",
+       "color": "#257de0"
+      },
+      {
+       "name": "forecast in 30 s",
+       "expr": "ml_forecast_rps{horizon=\"30s\"}",
+       "unit": "reqps",
+       "color": "#6a4ce2"
+      },
+      {
+       "name": "capacity /s",
+       "expr": "ml_capacity_rps > 0",
+       "unit": "reqps",
+       "color": "#73bf69"
+      }
+     ]
+    },
+    {
+     "type": "stat",
+     "title": "Overload predicted",
+     "expr": "max(ml_overload_predicted) or vector(0)",
+     "unit": "none",
+     "grid": {
+      "x": 8,
+      "y": 0,
+      "w": 5,
+      "h": 6
+     },
+     "thresholds": [
+      [
+       null,
+       "#3d4048"
+      ]
+     ],
+     "mapping": {
+      "1": [
+       "yes",
+       "#e0752d"
+      ],
+      "0": [
+       "no",
+       "#37872d"
+      ]
+     },
+     "desc": "Forecast above 85 % of capacity."
+    },
+    {
+     "type": "stat",
+     "title": "Forecast error",
+     "expr": "ml_forecast_mae_rps",
+     "unit": "reqps",
+     "decimals": 1,
+     "grid": {
+      "x": 13,
+      "y": 0,
+      "w": 5,
+      "h": 6
+     },
+     "thresholds": [
+      [
+       null,
+       "#1f60c4"
+      ]
+     ],
+     "empty": "-",
+     "desc": "Average error of the 30 s forecast (req/s)."
+    },
+    {
+     "type": "stat",
+     "title": "Model trainings",
+     "expr": "max(ml_model_trainings_total) or max(ml_model_trainings) or vector(0)",
+     "unit": "none",
+     "grid": {
+      "x": 18,
+      "y": 0,
+      "w": 6,
+      "h": 6
+     },
+     "thresholds": [
+      [
+       null,
+       "#3d4048"
+      ]
+     ],
+     "spark": false,
+     "desc": "The trust model retrains every 30 s on normal behaviour."
+    },
+    {
+     "type": "decisions",
+     "title": "AI decisions",
+     "grid": {
+      "x": 0,
+      "y": 6,
+      "w": 24,
+      "h": 9
+     },
+     "desc": "Every automatic decision of the ML service, newest first.",
+     "kinds": {
+      "LIMIT_TIGHTENED": [
+       "Limit tightened",
+       "#ee7fac"
+      ],
+      "LIMIT_RESTORED": [
+       "Limit restored",
+       "#008a17"
+      ],
+      "OVERLOAD_PREDICTED": [
+       "Overload predicted",
+       "#f47230"
+      ],
+      "OVERLOAD_CLEARED": [
+       "Overload cleared",
+       "#008a17"
+      ],
+      "SCALE_UP": [
+       "Server added",
+       "#257de0"
+      ],
+      "SCALE_DOWN": [
+       "Server released",
+       "#8e8e8e"
+      ],
+      "MODEL_TRAINED": [
+       "Model trained",
+       "#6a4ce2"
+      ]
+     }
+    },
+    {
+     "type": "timeseries",
+     "title": "Traffic vs capacity",
+     "unit": "reqps",
+     "grid": {
+      "x": 0,
+      "y": 15,
+      "w": 12,
+      "h": 9
+     },
+     "desc": "Grey: requests arriving. Green: let through to the servers. Teal: what the servers can handle (measured). Violet: the AI's forecast 30 s ahead.",
+     "stack": false,
+     "fill": 0,
+     "min": null,
+     "max": null,
+     "series": [
+      {
+       "expr": "sum(rate(traffic_requests_total[10s]))",
+       "legend": "arriving",
+       "color": "#8e8e8e",
+       "style": "dash",
+       "width": 1,
+       "fill": 0
+      },
+      {
+       "expr": "sum(rate(engine_requests_total{route=\"shop\", outcome=~\"forwarded|upstream_error|upstream_timeout\"}[10s]))",
+       "legend": "let through",
+       "color": "#008a17",
+       "style": "solid",
+       "width": 1,
+       "fill": 15
+      },
+      {
+       "expr": "ml_capacity_rps",
+       "legend": "capacity",
+       "color": "#00b894",
+       "style": "solid",
+       "width": 3,
+       "fill": 0
+      },
+      {
+       "expr": "ml_forecast_rps{horizon=\"30s\"}",
+       "legend": "forecast (30 s)",
+       "color": "#6a4ce2",
+       "style": "dot",
+       "width": 1,
+       "fill": 0
+      }
+     ],
+     "decimals": 1
+    },
+    {
+     "type": "timeseries",
+     "title": "Trust score per client",
+     "unit": "none",
+     "grid": {
+      "x": 12,
+      "y": 15,
+      "w": 12,
+      "h": 9
+     },
+     "desc": "1 = behaves like normal clients. Falls fast when a client's behaviour turns abnormal, recovers slowly. Below 0.5 and taking more than its share, the client's rate limit is tightened.",
+     "stack": false,
+     "fill": 0,
+     "min": 0,
+     "max": 1,
+     "series": [
+      {
+       "expr": "max by (name) (ml_client_trust)",
+       "legend": "{{name}}",
+       "color": null,
+       "style": "solid",
+       "width": 1,
+       "fill": 0
+      }
+     ],
+     "colors": {
+      "web-app": "#257de0",
+      "mobile-app": "#f47230",
+      "partner-api": "#00b894",
+      "scraper-bot": "#ee7fac"
+     },
+     "decimals": 2
+    }
+   ]
+  }
+ },
+ "liveStats": [
+  {
+   "type": "stat",
+   "title": "Requests / s",
+   "expr": "sum(rate(traffic_requests_total[10s])) or vector(0)",
+   "unit": "reqps",
+   "decimals": 1,
+   "thresholds": [
+    [
+     null,
+     "#1f60c4"
+    ]
+   ],
+   "desc": "All requests the clients are sending right now (average of the last 10 s). 0 until you start traffic on the Load test page.",
+   "grid": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Users served",
+   "expr": "sum(rate(traffic_requests_total{client!=\"scraper-bot\", result=\"ok\"}[10s])) / sum(rate(traffic_requests_total{client!=\"scraper-bot\"}[10s]))",
+   "unit": "percentunit",
+   "desc": "Share of the normal users' requests (web-app, mobile-app, partner-api) answered successfully, last 10 s.",
+   "thresholds": [
+    [
+     null,
+     "#ec4647"
+    ],
+    [
+     0.8,
+     "#f47230"
+    ],
+    [
+     0.95,
+     "#008a17"
+    ]
+   ],
+   "decimals": 0,
+   "grid": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "empty": "no traffic"
+  },
+  {
+   "type": "stat",
+   "title": "Response time (p95)",
+   "expr": "histogram_quantile(0.95, sum by (le) (rate(traffic_response_seconds_bucket{client!=\"scraper-bot\"}[10s])))",
+   "unit": "s",
+   "desc": "95 % of the normal users' successful requests were answered within this time, last 10 s.",
+   "thresholds": [
+    [
+     null,
+     "#008a17"
+    ],
+    [
+     0.3,
+     "#f47230"
+    ],
+    [
+     1,
+     "#ec4647"
+    ]
+   ],
+   "decimals": 2,
+   "grid": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "empty": "-"
+  },
+  {
+   "type": "stat",
+   "title": "Failed / s",
+   "expr": "sum(rate(traffic_requests_total{result=~\"failed|timeout\"}[10s])) or vector(0)",
+   "unit": "reqps",
+   "desc": "Requests from anyone that got a server error or no answer within 8 s.",
+   "thresholds": [
+    [
+     null,
+     "#008a17"
+    ],
+    [
+     1,
+     "#f47230"
+    ],
+    [
+     10,
+     "#ec4647"
+    ]
+   ],
+   "decimals": 1,
+   "grid": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   }
+  }
+ ]
+}

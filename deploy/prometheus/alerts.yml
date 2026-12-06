@@ -1,0 +1,90 @@
+groups:
+  - name: engine-gateway
+    rules:
+      - alert: EngineSheddingLoad
+        expr: sum by (route) (engine_admission_shed_rps) > 0.05 * sum by (route) (engine_admission_offered_rps)
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Route {{ $labels.route }} is shedding more than 5% of requests"
+          description: "The upstream cannot absorb the offered load; the adaptive limit is {{ with query \"engine_admission_limit_rps\" }}{{ . | first | value | humanize }}{{ end }} req/s."
+
+      - alert: EngineCapacityDrop
+        expr: engine_admission_limit_rps < 0.5 * max_over_time(engine_admission_limit_rps[10m]) and engine_admission_shed_rps > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Estimated capacity of route {{ $labels.route }} halved"
+
+      - alert: EngineCircuitOpen
+        expr: engine_circuit_state == 2
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Circuit for route {{ $labels.route }} is open"
+
+      - alert: EngineBackendEjected
+        expr: engine_backend_state == 2
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backend {{ $labels.backend }} of route {{ $labels.route }} is ejected"
+
+      - alert: EngineUnfairAllocation
+        expr: engine_admission_fairness < 0.8 and engine_admission_shed_rps > 0
+        for: 1m
+        labels:
+          severity: info
+        annotations:
+          summary: "Admitted traffic on {{ $labels.route }} deviates from fair shares (Jain {{ $value | printf \"%.2f\" }})"
+
+  # Live demo alerts. Label notify=email routes them to the team's inbox (deploy/alertmanager).
+  - name: engine-demo
+    rules:
+      - alert: UsersNotServed
+        expr: >-
+          100 * sum(rate(traffic_requests_total{client!="scraper-bot", result="ok"}[10s]))
+          / sum(rate(traffic_requests_total{client!="scraper-bot"}[10s])) < 90
+        for: 10s
+        labels: {severity: critical, notify: email}
+        annotations:
+          title: Users are not being served
+          summary: 'Only {{ $value | printf "%.0f" }}% of normal users are being served (last 10 s).'
+          description: Requests are failing or timing out. The servers are overloaded or unhealthy.
+
+      - alert: OverloadPredicted
+        expr: max(ml_overload_predicted) > 0
+        labels: {severity: warning, notify: email}
+        annotations:
+          title: Overload predicted
+          summary: The AI predicts traffic will exceed server capacity within 30 seconds.
+          description: The standby server is being brought online before users are affected.
+
+      - alert: ClientRestricted
+        expr: sum(ml_client_restricted) > 0
+        labels: {severity: warning, notify: email}
+        annotations:
+          title: Suspicious client restricted
+          summary: '{{ $value | printf "%.0f" }} client(s) behaving abnormally had their rate limit tightened.'
+          description: The trust model (Isolation Forest) found a client flooding far beyond its peers. See AI decisions on the dashboard.
+
+      - alert: ServerUnhealthy
+        expr: min(engine_backend_health_score{route="shop"}) < 60
+        for: 10s
+        labels: {severity: warning, notify: email}
+        annotations:
+          title: Server unhealthy
+          summary: 'A server''s health score fell to {{ $value | printf "%.0f" }} / 100.'
+          description: Health-score routing is moving traffic away from it.
+
+      - alert: StandbyServerOnline
+        expr: max(ml_prescaled) > 0
+        labels: {severity: info, notify: email}
+        annotations:
+          title: Standby server brought online
+          summary: Server 4 was added to handle predicted demand.
+          description: It is released automatically once demand stays low for a minute.

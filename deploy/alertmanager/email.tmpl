@@ -1,0 +1,38 @@
+{{ define "engine.subject" -}}
+{{ if eq .Status "firing" }}ALERT{{ else }}RESOLVED{{ end }}: {{ .CommonAnnotations.title }}
+{{- end }}
+
+{{ define "engine.text" -}}
+{{ if eq .Status "firing" }}ALERT{{ else }}RESOLVED{{ end }}: {{ .CommonAnnotations.title }}
+{{ range .Alerts }}
+{{ .Annotations.summary }}
+{{ .Annotations.description }}
+{{ end }}
+Live dashboard: http://localhost:3000
+{{- end }}
+
+{{ define "engine.html" -}}
+<!doctype html>
+<html><body style="margin:0;padding:24px;background:#f4f6f9;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#fff;border-radius:8px;border:1px solid #e1e5eb">
+  <tr><td style="padding:18px 24px;background:#1f3a68;border-radius:8px 8px 0 0;color:#fff;font-size:15px;font-weight:600">Engine &middot; alert</td></tr>
+  <tr><td style="padding:22px 24px 8px">
+    {{ if eq .Status "firing" -}}
+    <span style="display:inline-block;padding:3px 10px;border-radius:12px;background:#fdecea;color:#c62828;font-size:12px;font-weight:700">ALERT</span>
+    {{- else -}}
+    <span style="display:inline-block;padding:3px 10px;border-radius:12px;background:#e8f5e9;color:#2e7d32;font-size:12px;font-weight:700">RESOLVED</span>
+    {{- end }}
+    <h2 style="margin:10px 0 4px;font-size:20px">{{ .CommonAnnotations.title }}</h2>
+  </td></tr>
+  {{ range .Alerts -}}
+  <tr><td style="padding:6px 24px 14px">
+    <p style="margin:0 0 6px;font-size:15px">{{ .Annotations.summary }}</p>
+    <p style="margin:0;font-size:14px;color:#555">{{ .Annotations.description }}</p>
+  </td></tr>
+  {{- end }}
+  <tr><td style="padding:8px 24px 24px">
+    <a href="http://localhost:3000" style="display:inline-block;padding:9px 16px;background:#257de0;color:#fff;border-radius:6px;text-decoration:none;font-size:14px;font-weight:600">Open the live dashboard</a>
+  </td></tr>
+</table>
+</body></html>
+{{- end }}

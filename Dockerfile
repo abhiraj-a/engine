@@ -1,30 +1,19 @@
-# ---- Stage 1: Build ----
+# ---- build ----
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /app
-
-# Copy Maven wrapper and POM first (layer caching for dependencies)
-COPY mvnw mvnw.cmd pom.xml ./
+COPY mvnw pom.xml ./
 COPY .mvn .mvn
-RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
-
-# Copy source and build
+RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
 COPY src src
-RUN ./mvnw package -DskipTests -B
+RUN ./mvnw -B -q package -DskipTests
 
-# ---- Stage 2: Run ----
+# ---- run ----
 FROM eclipse-temurin:21-jre
+RUN useradd --system --uid 10001 engine
 WORKDIR /app
-
-COPY --from=build /app/target/*.jar app.jar
-
-# Environment variables (injected at runtime via docker run --env-file or -e)
-ENV R2BC_URL=""
-ENV R2BC_USERNAME=""
-ENV R2BC_PASSWORD=""
-ENV ENGINE_CLUSTER_NODES="standalone"
-ENV FRONTEND_URL="http://localhost:5173"
-ENV SERVER_PORT=8080
-
-EXPOSE 8080
-
+COPY --from=build /app/target/engine-gateway.jar app.jar
+USER engine
+EXPOSE 8080 8081
+HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=3 \
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
 ENTRYPOINT ["java", "-jar", "app.jar"]

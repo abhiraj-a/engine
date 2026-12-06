@@ -1,0 +1,38 @@
+{
+  "8:40": {
+    "workers": 8,
+    "serviceMs": 40.0,
+    "nominalRps": 200.0,
+    "measuredRps": 167.9
+  },
+  "3:40": {
+    "workers": 3,
+    "serviceMs": 40.0,
+    "nominalRps": 75.0,
+    "measuredRps": 62.9
+  },
+  "10:40": {
+    "workers": 10,
+    "serviceMs": 40.0,
+    "nominalRps": 250.0,
+    "measuredRps": 207.8
+  },
+  "4:40": {
+    "workers": 4,
+    "serviceMs": 40.0,
+    "nominalRps": 100.0,
+    "measuredRps": 84.1
+  },
+  "8:30": {
+    "workers": 8,
+    "serviceMs": 30.0,
+    "nominalRps": 266.6666666666667,
+    "measuredRps": 214.6
+  },
+  "8:120": {
+    "workers": 8,
+    "serviceMs": 120.0,
+    "nominalRps": 66.66666666666667,
+    "measuredRps": 63.1
+  }
+}

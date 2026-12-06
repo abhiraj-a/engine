@@ -1,0 +1,155 @@
+# Full stack: gateway + ML service + PostgreSQL + Prometheus + React dashboard + Alertmanager +
+# four application servers + live demo traffic.
+#   docker compose up -d --build
+#   Gateway   http://localhost:8080      (admin key: $ENGINE_ADMIN_KEY, default below)
+#   Dashboard http://localhost:3000      (React, "Engine - Live")
+#   Prometheus http://localhost:9090
+#   Demo control http://localhost:8095   (used by the buttons on the live dashboard)
+#   Alert inbox  http://localhost:8025   (alert emails; see SMTP_* in .env.example)
+name: engine
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: engine
+      POSTGRES_USER: engine
+      POSTGRES_PASSWORD: ${ENGINE_DB_PASSWORD:-engine}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U engine -d engine"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  gateway:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ENGINE_DB_URL: r2dbc:postgresql://postgres:5432/engine
+      ENGINE_DB_USERNAME: engine
+      ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-engine}
+      ENGINE_ADMIN_KEY: ${ENGINE_ADMIN_KEY:-change-me-local-admin-key}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+      # Probe every server each second; servers answer /health with CPU, memory and queue.
+      ENGINE_HEALTH_PROBEINTERVALMILLIS: "1000"
+      ENGINE_HEALTH_PROBEPATH: /health
+      # The demo runs at a few requests per second, so judge latency from 5 requests per period.
+      ENGINE_ADMISSION_MINSAMPLES: "5"
+      # Let each client burst up to 1 s of its share: at a few req/s, random arrivals often
+      # bunch up 2-3 requests within half a second.
+      ENGINE_ADMISSION_BURSTSECONDS: "1.0"
+    ports:
+      - "8080:8080"
+    expose:
+      - "8081"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "9090:9090"
+
+  # Live dashboard: React app served by nginx, which also proxies its read-only data calls.
+  ui:
+    build: ./ui
+    depends_on: [prometheus, traffic, ml]
+    ports:
+      - "127.0.0.1:3000:80"
+
+  # Alert emails: Prometheus evaluates the rules in deploy/prometheus/alerts.yml, Alertmanager
+  # sends them. Default: Mailpit, a local test inbox (http://localhost:8025) - nothing leaves this
+  # machine. For real email set ALERT_EMAIL and SMTP_* in .env.
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    depends_on: [mailpit]
+    environment:
+      ALERT_EMAIL: ${ALERT_EMAIL:-team@engine.local}
+      SMTP_HOST: ${SMTP_HOST:-mailpit:1025}
+      SMTP_FROM: ${SMTP_FROM:-alerts@engine.local}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS: ${SMTP_TLS:-false}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        sed -e "s|__ALERT_EMAIL__|$$ALERT_EMAIL|" -e "s|__SMTP_HOST__|$$SMTP_HOST|"
+        -e "s|__SMTP_FROM__|$$SMTP_FROM|" -e "s|__SMTP_USER__|$$SMTP_USER|"
+        -e "s|__SMTP_PASSWORD__|$$SMTP_PASSWORD|" -e "s|__SMTP_TLS__|$$SMTP_TLS|"
+        /etc/alertmanager/alertmanager.tmpl.yml > /tmp/alertmanager.yml &&
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/tmp/am
+    volumes:
+      - ./deploy/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.tmpl.yml:ro
+      - ./deploy/alertmanager/email.tmpl:/etc/alertmanager/email.tmpl:ro
+    ports:
+      - "127.0.0.1:9093:9093"
+
+  # Application servers: real CPU work per request, inside CPU- and memory-limited containers,
+  # so overload is genuine (see deploy/app-server/AppServer.java). backend-3 is a smaller
+  # machine; backend-4 is a standby that the ML service brings online before an overload.
+  backend-1: &backend
+    image: eclipse-temurin:21-jdk   # single-file source launch needs the compiler
+    command: ["java", "/app/AppServer.java", "--port", "9000", "--name", "server-1",
+              "--workers", "8", "--work-ms", "40", "--io-ms", "3"]
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:+UseSerialGC
+    volumes:
+      - ./deploy/app-server/AppServer.java:/app/AppServer.java:ro
+    cpus: 1.0
+    mem_limit: 512m
+    ports: ["127.0.0.1:9101:9000"]
+  backend-2:
+    <<: *backend
+    command: ["java", "/app/AppServer.java", "--port", "9000", "--name", "server-2",
+              "--workers", "8", "--work-ms", "40", "--io-ms", "3"]
+    ports: ["127.0.0.1:9102:9000"]
+  backend-3:
+    <<: *backend
+    command: ["java", "/app/AppServer.java", "--port", "9000", "--name", "server-3",
+              "--workers", "4", "--work-ms", "40", "--io-ms", "3"]
+    cpus: 0.5
+    ports: ["127.0.0.1:9103:9000"]
+  backend-4:
+    <<: *backend
+    command: ["java", "/app/AppServer.java", "--port", "9000", "--name", "server-4",
+              "--workers", "8", "--work-ms", "40", "--io-ms", "3"]
+    ports: ["127.0.0.1:9104:9000"]
+
+  # Traffic monitor + AI predictor: trust scores, demand forecast, pre-scaling (ml/).
+  ml:
+    build: ./ml
+    depends_on: [gateway]
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      ENGINE_ADMIN_KEY: ${ENGINE_ADMIN_KEY:-change-me-local-admin-key}
+      DB_DSN: postgresql://engine:${ENGINE_DB_PASSWORD:-engine}@postgres:5432/engine
+      ROUTE: shop
+      STANDBY_URL: http://backend-4:9000
+    ports:
+      - "127.0.0.1:9501:9501"   # decision log for the dashboard (read-only)
+
+  # Live demo traffic and the control API behind the dashboard's buttons (traffic/).
+  traffic:
+    build: ./traffic
+    depends_on: [gateway]
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      ENGINE_ADMIN_KEY: ${ENGINE_ADMIN_KEY:-change-me-local-admin-key}
+      ROUTE: shop
+    ports: ["127.0.0.1:8095:8095"]
+
+  # Local test inbox for alert emails: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ["127.0.0.1:8025:8025"]
+
+volumes:
+  pgdata:

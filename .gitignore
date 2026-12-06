@@ -1,36 +1,23 @@
-HELP.md
+# build
 target/
+bench/build/
+!.mvn/wrapper/maven-wrapper.properties
 .mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
 
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
+# experiment output (summary tables and figures are kept)
+bench/results/raw/
+bench/results/calibration/*
+!bench/results/calibration/capacity.json
+bench/*.log
 
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
-.vscode/
-
-
+# local configuration
 .env
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+__pycache__/
+hs_err_pid*.log
+replay_pid*.log

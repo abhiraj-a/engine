@@ -1,0 +1,206 @@
+# Render Blueprint: the whole system on Render's free plan, one service per part.
+#
+# Free services cannot receive private-network traffic, so the parts talk to each other over their
+# public HTTPS addresses (https://<name>.onrender.com). The database is Neon (set the three
+# "sync: false" values when the Blueprint is created). Alertmanager and the mail catcher are not
+# deployed here: free services cannot send e-mail; the alert rules still show on the Alerts page.
+#
+# Free services sleep after 15 minutes without requests and take about a minute to wake up.
+# Opening the dashboard wakes the rest (its Prometheus scrapes every service).
+
+envVarGroups:
+  - name: engine-lb-shared
+    envVars:
+      - key: ENGINE_ADMIN_KEY
+        generateValue: true
+      - key: CONTROL_TOKEN
+        generateValue: true
+      - key: PORT
+        value: "10000"
+      - key: ROUTE
+        value: shop
+      - key: GATEWAY_URL
+        value: https://engine-lb-gateway.onrender.com
+      - key: ML_URL
+        value: https://engine-lb-ml.onrender.com
+      - key: TRAFFIC_URL
+        value: https://engine-lb-traffic.onrender.com
+      - key: SERVER_1_URL
+        value: https://engine-lb-server-1.onrender.com
+      - key: SERVER_2_URL
+        value: https://engine-lb-server-2.onrender.com
+      - key: SERVER_3_URL
+        value: https://engine-lb-server-3.onrender.com
+      - key: SERVER_4_URL
+        value: https://engine-lb-server-4.onrender.com
+      - key: STANDBY_URL
+        value: https://engine-lb-server-4.onrender.com
+
+services:
+  - type: web
+    name: engine-lb-gateway
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: ai-load-balancer
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health/readiness
+    buildFilter:
+      paths: ["src/main/**", "pom.xml", "Dockerfile", ".mvn/**"]
+    envVars:
+      - fromGroup: engine-lb-shared
+      - key: ENGINE_DB_URL          # r2dbc:postgresql://<neon host>/engine_cloud?sslMode=require
+        sync: false
+      - key: ENGINE_DB_USERNAME
+        sync: false
+      - key: ENGINE_DB_PASSWORD
+        sync: false
+      - key: ENGINE_ADMIN_PUBLIC
+        value: "true"
+      - key: SERVER_PORT
+        value: "10000"
+      - key: MANAGEMENT_PORT
+        value: "10000"
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+      - key: ENGINE_HEALTH_PROBEINTERVALMILLIS
+        value: "2000"
+      - key: ENGINE_HEALTH_PROBEPATH
+        value: /health
+      - key: ENGINE_ADMISSION_MINSAMPLES
+        value: "5"
+      - key: ENGINE_ADMISSION_BURSTSECONDS
+        value: "1.0"
+
+  - type: web
+    name: engine-lb-server-1
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: ai-load-balancer
+    dockerfilePath: ./deploy/render/server.Dockerfile
+    dockerContext: ./deploy/app-server
+    healthCheckPath: /health
+    buildFilter:
+      paths: ["deploy/app-server/**", "deploy/render/server.Dockerfile"]
+    envVars:
+      - fromGroup: engine-lb-shared
+      - key: SERVER_NAME
+        value: server-1
+      - key: CPU_LIMIT
+        value: "0.1"
+
+  - type: web
+    name: engine-lb-server-2
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: ai-load-balancer
+    dockerfilePath: ./deploy/render/server.Dockerfile
+    dockerContext: ./deploy/app-server
+    healthCheckPath: /health
+    buildFilter:
+      paths: ["deploy/app-server/**", "deploy/render/server.Dockerfile"]
+    envVars:
+      - fromGroup: engine-lb-shared
+      - key: SERVER_NAME
+        value: server-2
+      - key: CPU_LIMIT
+        value: "0.1"
+
+  - type: web
+    name: engine-lb-server-3
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: ai-load-balancer
+    dockerfilePath: ./deploy/render/server.Dockerfile
+    dockerContext: ./deploy/app-server
+    healthCheckPath: /health
+    buildFilter:
+      paths: ["deploy/app-server/**", "deploy/render/server.Dockerfile"]
+    envVars:
+      - fromGroup: engine-lb-shared
+      - key: SERVER_NAME
+        value: server-3
+      - key: CPU_LIMIT
+        value: "0.1"
+      - key: WORKERS
+        value: "2"
+
+  - type: web
+    name: engine-lb-server-4
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: ai-load-balancer
+    dockerfilePath: ./deploy/render/server.Dockerfile
+    dockerContext: ./deploy/app-server
+    healthCheckPath: /health
+    buildFilter:
+      paths: ["deploy/app-server/**", "deploy/render/server.Dockerfile"]
+    envVars:
+      - fromGroup: engine-lb-shared
+      - key: SERVER_NAME
+        value: server-4
+      - key: CPU_LIMIT
+        value: "0.1"
+
+  - type: web
+    name: engine-lb-ml
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: ai-load-balancer
+    dockerfilePath: ./ml/Dockerfile
+    dockerContext: ./ml
+    healthCheckPath: /metrics
+    buildFilter:
+      paths: ["ml/**"]
+    envVars:
+      - fromGroup: engine-lb-shared
+      - key: DB_DSN                 # postgresql://<user>:<password>@<neon host>/engine_cloud?sslmode=require
+        sync: false
+      - key: METRICS_PORT
+        value: "0"
+
+  - type: web
+    name: engine-lb-traffic
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: ai-load-balancer
+    dockerfilePath: ./traffic/Dockerfile
+    dockerContext: ./traffic
+    healthCheckPath: /state
+    buildFilter:
+      paths: ["traffic/**"]
+    envVars:
+      - fromGroup: engine-lb-shared
+      - key: SERVERS
+        value: https://engine-lb-server-1.onrender.com,https://engine-lb-server-2.onrender.com,https://engine-lb-server-3.onrender.com
+      - key: DEGRADE_SERVER
+        value: https://engine-lb-server-2.onrender.com
+      - key: METRICS_PORT
+        value: "0"
+      - key: NORMAL_SCALE
+        value: "0.5"
+      - key: ATTACK_RPS
+        value: "20"
+      - key: MAX_RPS
+        value: "40"
+
+  - type: web
+    name: engine-lb-dashboard
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: ai-load-balancer
+    dockerfilePath: ./deploy/render/dashboard.Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    buildFilter:
+      paths: ["ui/**", "deploy/render/dashboard/**", "deploy/render/dashboard.Dockerfile", "deploy/prometheus/alerts.yml"]
+    envVars:
+      - fromGroup: engine-lb-shared

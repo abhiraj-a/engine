@@ -116,6 +116,16 @@ def serve_decisions(dsn: str, port: int) -> None:
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path.split("?")[0] == "/metrics":
+                # Also served here so a host that exposes a single port (Render) can be scraped.
+                from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+                body = generate_latest()
+                self.send_response(200)
+                self.send_header("Content-Type", CONTENT_TYPE_LATEST)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path.split("?")[0] != "/decisions":
                 self.send_error(404)
                 return
@@ -389,8 +399,9 @@ class Controller:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    start_http_server(int(os.environ.get("METRICS_PORT", "9500")))
-    serve_decisions(DB_DSN, int(os.environ.get("DECISIONS_PORT", "9501")))
+    if int(os.environ.get("METRICS_PORT", "9500")) > 0:
+        start_http_server(int(os.environ.get("METRICS_PORT", "9500")))
+    serve_decisions(DB_DSN, int(os.environ.get("DECISIONS_PORT", os.environ.get("PORT", "9501"))))
     c = Controller()
     log.info("ML service: gateway %s, route %s, standby %s", GATEWAY, ROUTE, STANDBY_URL)
     while True:

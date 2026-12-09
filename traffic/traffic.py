@@ -36,7 +36,7 @@ from collections import deque
 
 import aiohttp
 from aiohttp import web
-from prometheus_client import Counter, Gauge, Histogram, start_http_server
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest, start_http_server
 
 log = logging.getLogger("traffic")
 
@@ -47,17 +47,20 @@ SERVERS = [s for s in os.environ.get("SERVERS", "http://backend-1:9000,http://ba
                                      "http://backend-3:9000").split(",") if s]
 STANDBY = os.environ.get("STANDBY_URL", "http://backend-4:9000")
 DEGRADE_SERVER = os.environ.get("DEGRADE_SERVER", "http://backend-2:9000")
+CONTROL_TOKEN = os.environ.get("CONTROL_TOKEN", "")   # sent to the servers' /control when set
 TIMEOUT = float(os.environ.get("CLIENT_TIMEOUT_SECONDS", "8"))
 
 USERS = ("web-app", "mobile-app", "partner-api")
 BOT = "scraper-bot"
 CLIENTS = USERS + (BOT,)
 # "Normal users" preset, req/s. The servers handle about 55 req/s together (server 4 adds ~22).
-NORMAL = {"web-app": 8.0, "mobile-app": 6.0, "partner-api": 4.0}
+# NORMAL_SCALE shrinks the presets for small hosted machines (Render's free plan has 0.1 CPU each).
+NORMAL_SCALE = float(os.environ.get("NORMAL_SCALE", "1"))
+NORMAL = {c: round(r * NORMAL_SCALE, 1) for c, r in {"web-app": 8.0, "mobile-app": 6.0, "partner-api": 4.0}.items()}
 ATTACK_RPS = float(os.environ.get("ATTACK_RPS", "60"))
 SPIKE_FACTOR = float(os.environ.get("SPIKE_FACTOR", "3.5"))
 SPIKE_RAMP_SECONDS = float(os.environ.get("SPIKE_RAMP_SECONDS", "40"))
-MAX_RPS = 150.0
+MAX_RPS = float(os.environ.get("MAX_RPS", "150"))
 # Routes to public APIs, so anyone with a client key can send a real request through the gateway
 # from another machine (the same routes as the first version of the project).
 PUBLIC_ROUTES = [
@@ -158,7 +161,9 @@ class Demo:
         # A fresh connection and a fresh DNS lookup: after a container restart a pooled
         # connection could reach whichever container now owns the old address.
         async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(force_close=True, use_dns_cache=False)) as s:
-            async with s.get(f"{url}/control?{query}", timeout=aiohttp.ClientTimeout(total=5)) as r:
+            headers = {"X-Control-Token": CONTROL_TOKEN} if CONTROL_TOKEN else {}
+            async with s.get(f"{url}/control?{query}", headers=headers,
+                             timeout=aiohttp.ClientTimeout(total=5)) as r:
                 await r.read()
 
     # ------------------------------------------------------------------ actions
@@ -354,7 +359,12 @@ def make_app(demo: Demo) -> web.Application:
                    "presets": {"normal": NORMAL, "attackRps": ATTACK_RPS, "spikeFactor": SPIKE_FACTOR,
                                "maxRps": MAX_RPS, "maxSend": MAX_SEND}})
 
+    async def metrics(_: web.Request) -> web.Response:
+        # Also served here so a host that exposes a single port (Render) can be scraped.
+        return web.Response(body=generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
+
     app = web.Application()
+    app.router.add_get("/metrics", metrics)
     app.router.add_get("/state", state)
     app.router.add_get("/set", set_rate)
     app.router.add_get("/send", send)
@@ -365,7 +375,8 @@ def make_app(demo: Demo) -> web.Application:
 
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    start_http_server(int(os.environ.get("METRICS_PORT", "9600")))
+    if int(os.environ.get("METRICS_PORT", "9600")) > 0:
+        start_http_server(int(os.environ.get("METRICS_PORT", "9600")))
     demo = Demo()
     connector = aiohttp.TCPConnector(limit=2000, ttl_dns_cache=5)
     async with aiohttp.ClientSession(connector=connector) as session:
@@ -373,7 +384,7 @@ async def main() -> None:
         await demo.setup()
         runner = web.AppRunner(make_app(demo))
         await runner.setup()
-        await web.TCPSite(runner, "0.0.0.0", int(os.environ.get("CONTROL_PORT", "8095"))).start()
+        await web.TCPSite(runner, "0.0.0.0", int(os.environ.get("CONTROL_PORT", os.environ.get("PORT", "8095")))).start()
         tasks = [asyncio.create_task(demo.client_loop(n)) for n in CLIENTS]
         tasks.append(asyncio.create_task(demo.housekeeping()))
         await asyncio.gather(*tasks)

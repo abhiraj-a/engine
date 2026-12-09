@@ -184,7 +184,8 @@ that answered.
 
 ```bash
 # create a key (admin API, on the gateway's machine; the key is shown once)
-curl -X POST localhost:8080/admin/clients -H "X-Admin-Key: $ENGINE_ADMIN_KEY"      -H "Content-Type: application/json" -d '{"name":"teammate-laptop"}'
+curl -X POST localhost:8080/admin/clients -H "X-Admin-Key: $ENGINE_ADMIN_KEY" \
+     -H "Content-Type: application/json" -d '{"name":"orders-service"}'
 
 # from the other computer: a public API through the gateway ...
 curl https://<gateway-link>/posts/1 -H "X-Client-Id: eng_..."
@@ -195,6 +196,30 @@ python tools/flood.py --url https://<gateway-link>/shop/item --key eng_... --rps
 Public-API routes created at start: `/posts/**` (jsonplaceholder), `/quotes/**` (dummyjson),
 `/api/breeds/**` (dog.ceo), `/test/**` (httpbin, prefix stripped). Requests that come through the
 Cloudflare tunnel (they carry `CF-Connecting-IP`) cannot use the admin API or the load test controls.
+
+## Hosting on Render
+
+`render.yaml` is a Render Blueprint that runs the whole system on Render's free plan, one web
+service per part: `engine-lb-gateway`, `engine-lb-server-1` to `-4`, `engine-lb-ml`,
+`engine-lb-traffic` and `engine-lb-dashboard` (the React dashboard with Prometheus inside).
+The database is Neon (a separate database from the laptop setup).
+
+1. On Render: **New > Blueprint**, pick this repository and the `ai-load-balancer` branch.
+2. Fill in the values it asks for: `ENGINE_DB_URL`, `ENGINE_DB_USERNAME`, `ENGINE_DB_PASSWORD`
+   (gateway) and `DB_DSN` (ML service). The admin key and the server control token are generated.
+3. Open `https://engine-lb-dashboard.onrender.com`. Requests from anywhere go to
+   `https://engine-lb-gateway.onrender.com`, for example:
+
+```powershell
+curl.exe "https://engine-lb-gateway.onrender.com/posts/1" -H "X-Client-Id: <client key>"
+```
+
+Differences from the laptop setup: free services have 0.1 CPU and 512 MB each, so the load test
+presets are scaled down; services sleep after 15 minutes without requests and take about a
+minute to wake (opening the dashboard wakes them all); alert e-mails are not sent (the rules still
+show on the Alerts page). The services reach each other over their public HTTPS addresses, so the
+gateway's admin API and metrics there need the generated admin key, and the servers' control
+endpoint needs the generated control token.
 
 ## Terminal UI
 

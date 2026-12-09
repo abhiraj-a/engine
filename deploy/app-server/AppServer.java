@@ -195,7 +195,18 @@ public class AppServer {
         }
     }
 
+    /** When set (hosted deployments), /control needs this value in the X-Control-Token header. */
+    static final String CONTROL_TOKEN = System.getenv().getOrDefault("CONTROL_TOKEN", "");
+
     static synchronized void control(HttpExchange ex) throws IOException {
+        if (!CONTROL_TOKEN.isEmpty() && !CONTROL_TOKEN.equals(ex.getRequestHeaders().getFirst("X-Control-Token"))) {
+            byte[] body = "{\"error\":\"control token required\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(403, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+            return;
+        }
         String q = ex.getRequestURI().getQuery() == null ? "" : ex.getRequestURI().getQuery();
         for (String kv : q.split("&")) {
             String[] p = kv.split("=", 2);
@@ -355,9 +366,13 @@ public class AppServer {
             return os.getProcessCpuTime() / 1000;
         }
 
-        /** CPUs this container may use (cgroup v2 cpu.max), else the processor count. */
+        /** CPUs this container may use (CPU_LIMIT, else cgroup v2 cpu.max, else the processor count). */
         private static double readLimit() {
             try {
+                String env = System.getenv("CPU_LIMIT");   // for hosts that do not show the limit in the cgroup
+                if (env != null && !env.isBlank()) {
+                    return Double.parseDouble(env.trim());
+                }
                 Path max = Path.of("/sys/fs/cgroup/cpu.max");
                 if (Files.exists(max)) {
                     String[] p = Files.readString(max).trim().split("\\s+");

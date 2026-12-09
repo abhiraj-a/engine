@@ -22,6 +22,10 @@ import reactor.core.publisher.Mono;
  * <p>Requests that arrive through the public Cloudflare tunnel (they carry
  * {@code CF-Connecting-IP}) are refused outright: the admin API is only reachable from the
  * machine and network the gateway runs on.
+ *
+ * <p>In hosted mode ({@code engine.security.admin-public}) every request comes through the
+ * host's proxy, so the tunnel rule is off; instead the key is also required for
+ * {@code /actuator/**} (health excepted), which then shares the public port.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
@@ -32,6 +36,7 @@ public class AdminAuthFilter implements WebFilter {
     public static final String TUNNEL_HEADER = "CF-Connecting-IP";
 
     private final String adminKey;
+    private final boolean adminPublic;
 
     public AdminAuthFilter(EngineProperties properties) {
         String key = properties.security().adminKey();
@@ -43,18 +48,21 @@ public class AdminAuthFilter implements WebFilter {
             log.warn("The admin key is shorter than 12 characters; use a long random value in production.");
         }
         this.adminKey = key;
+        this.adminPublic = properties.security().adminPublic();
     }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String path = exchange.getRequest().getPath().pathWithinApplication().value();
-        if (!path.equals("/admin") && !path.startsWith("/admin/")) {
+        boolean admin = path.equals("/admin") || path.startsWith("/admin/");
+        boolean metrics = adminPublic && path.startsWith("/actuator/") && !path.startsWith("/actuator/health");
+        if (!admin && !metrics) {
             return chain.filter(exchange);
         }
         if (exchange.getRequest().getMethod() == HttpMethod.OPTIONS) {
             return chain.filter(exchange);
         }
-        if (exchange.getRequest().getHeaders().containsKey(TUNNEL_HEADER)) {
+        if (!adminPublic && exchange.getRequest().getHeaders().containsKey(TUNNEL_HEADER)) {
             return JsonResponses.error(exchange, HttpStatus.FORBIDDEN, "admin_not_public",
                     "The admin API is not available over the public link.");
         }

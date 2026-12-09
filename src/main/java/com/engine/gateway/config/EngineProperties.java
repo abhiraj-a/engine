@@ -22,7 +22,10 @@ public record EngineProperties(
             String adminKey,
             /* Whether requests without an API key are served (as the "anonymous" client). */
             @DefaultValue("false") boolean allowAnonymous,
-            @DefaultValue("1.0") double anonymousWeight) { }
+            @DefaultValue("1.0") double anonymousWeight,
+            /* Hosted mode: the admin API answers over the public URL (key still required)
+               and the metrics endpoint needs the admin key too. Off on the laptop setup. */
+            @DefaultValue("false") boolean adminPublic) { }
 
     public record Admission(
             @DefaultValue("1000") long periodMillis,

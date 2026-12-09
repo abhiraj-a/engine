@@ -189,7 +189,7 @@ services:
       - key: ATTACK_RPS
         value: "20"
       - key: MAX_RPS
-        value: "100"
+        value: "40"
 
   - type: web
     name: engine-lb-dashboard

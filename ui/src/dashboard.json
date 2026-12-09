@@ -505,7 +505,7 @@
      "columns": [
       {
        "name": "Status",
-       "expr": "max by (server) (label_replace(engine_backend_state{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\")) or on (server) (max by (server) (app_workers) * 0 + 3)",
+       "expr": "max by (server) (label_replace(engine_backend_state{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\")) or on (server) (max by (server) (app_workers) * 0 + 3)",
        "mapping": {
         "0": [
          "In rotation",
@@ -527,7 +527,7 @@
       },
       {
        "name": "Health score",
-       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))",
+       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\"))",
        "cell": "background",
        "thresholds": [
         [
@@ -573,11 +573,11 @@
       },
       {
        "name": "Response ms",
-       "expr": "max by (server) (label_replace(engine_backend_latency_ewma_seconds{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\")) * 1000"
+       "expr": "max by (server) (label_replace(engine_backend_latency_ewma_seconds{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\")) * 1000"
       },
       {
        "name": "Req/s",
-       "expr": "sum by (server) (label_replace(rate(engine_backend_requests{route=\"shop\"}[10s]), \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))"
+       "expr": "sum by (server) (label_replace(rate(engine_backend_requests{route=\"shop\"}[10s]), \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\"))"
       }
      ],
      "by": "server",
@@ -674,7 +674,7 @@
      "max": 100,
      "series": [
       {
-       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))",
+       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\"))",
        "legend": "{{server}}",
        "color": null,
        "style": "solid",
@@ -734,7 +734,7 @@
      "columns": [
       {
        "name": "Status",
-       "expr": "max by (server) (label_replace(engine_backend_state{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\")) or on (server) (max by (server) (app_workers) * 0 + 3)",
+       "expr": "max by (server) (label_replace(engine_backend_state{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\")) or on (server) (max by (server) (app_workers) * 0 + 3)",
        "mapping": {
         "0": [
          "In rotation",
@@ -756,7 +756,7 @@
       },
       {
        "name": "Health score",
-       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))",
+       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\"))",
        "cell": "background",
        "thresholds": [
         [
@@ -802,11 +802,11 @@
       },
       {
        "name": "Response ms",
-       "expr": "max by (server) (label_replace(engine_backend_latency_ewma_seconds{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\")) * 1000"
+       "expr": "max by (server) (label_replace(engine_backend_latency_ewma_seconds{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\")) * 1000"
       },
       {
        "name": "Req/s",
-       "expr": "sum by (server) (label_replace(rate(engine_backend_requests{route=\"shop\"}[10s]), \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))"
+       "expr": "sum by (server) (label_replace(rate(engine_backend_requests{route=\"shop\"}[10s]), \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\"))"
       }
      ],
      "by": "server",
@@ -861,7 +861,7 @@
      "max": 100,
      "series": [
       {
-       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \"backend-(\\\\d+):.*\"))",
+       "expr": "max by (server) (label_replace(engine_backend_health_score{route=\"shop\"}, \"server\", \"server-$1\", \"backend\", \".*(?:backend|server)-(\\\\d+)[.:].*\"))",
        "legend": "{{server}}",
        "color": null,
        "style": "solid",

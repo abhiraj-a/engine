@@ -36,7 +36,7 @@ export function RequestTable({ rows, compact = false }) {
               {!compact && <td className="mono">{r.method ?? 'GET'} {r.path}</td>}
               <td className="mono">{r.status || '-'}</td>
               <td style={{ color }}>{label}</td>
-              <td>{r.server || <span className="dim">-</span>}</td>
+              <td>{shortServer(r.server) || <span className="dim">-</span>}</td>
               <td className="mono num">{r.ms} ms</td>
               {!compact && <td className="mono dim">{r.from}</td>}
             </tr>
@@ -45,4 +45,11 @@ export function RequestTable({ rows, compact = false }) {
       </tbody>
     </table>
   )
+}
+
+// "engine-lb-server-2.onrender.com" (hosted) or "backend-2:9000" (laptop) -> "server-2";
+// other hosts (the public APIs) are shown as they are.
+function shortServer(s) {
+  const m = s && s.match(/(?:backend|server)-(\d+)[.:]/)
+  return m ? `server-${m[1]}` : s
 }

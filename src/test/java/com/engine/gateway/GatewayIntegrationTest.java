@@ -58,6 +58,10 @@ class GatewayIntegrationTest {
 
     @Test
     void endToEnd() throws Exception {
+        // The bare address says what it is instead of an error page.
+        web.get().uri("/").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.status").isEqualTo("running");
+
         // The admin API is closed without the key.
         web.get().uri("/admin/routes").exchange().expectStatus().isUnauthorized();
         web.get().uri("/admin/routes").header("X-Admin-Key", "wrong").exchange().expectStatus().isUnauthorized();

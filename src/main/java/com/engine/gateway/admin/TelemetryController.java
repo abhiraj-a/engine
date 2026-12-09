@@ -33,10 +33,13 @@ public class TelemetryController {
     private final CircuitBreakerFilter circuits;
     private final LoadBalancer balancer;
     private final com.engine.gateway.admission.MlAdvice ml;
+    private final com.engine.gateway.telemetry.RecentRequests recent;
 
     public TelemetryController(RouteRegistry registry, AdmissionController admission,
                                CircuitBreakerFilter circuits, LoadBalancer balancer,
-                               com.engine.gateway.admission.MlAdvice ml) {
+                               com.engine.gateway.admission.MlAdvice ml,
+                               com.engine.gateway.telemetry.RecentRequests recent) {
+        this.recent = recent;
         this.registry = registry;
         this.admission = admission;
         this.circuits = circuits;
@@ -64,6 +67,13 @@ public class TelemetryController {
         m.put("trust", ml.trust().values());
         m.put("forecasts", ml.forecasts().values());
         return m;
+    }
+
+    /** Requests the gateway handled with an id greater than {@code after}, oldest first. */
+    @GetMapping("/requests/recent")
+    public List<com.engine.gateway.telemetry.RecentRequests.Entry> recentRequests(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") long after) {
+        return recent.after(after);
     }
 
     @GetMapping("/{routeId}")

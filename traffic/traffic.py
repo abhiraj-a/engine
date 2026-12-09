@@ -58,6 +58,14 @@ ATTACK_RPS = float(os.environ.get("ATTACK_RPS", "60"))
 SPIKE_FACTOR = float(os.environ.get("SPIKE_FACTOR", "3.5"))
 SPIKE_RAMP_SECONDS = float(os.environ.get("SPIKE_RAMP_SECONDS", "40"))
 MAX_RPS = 150.0
+# Routes to public APIs, so anyone with a client key can send a real request through the gateway
+# from another machine (the same routes as the first version of the project).
+PUBLIC_ROUTES = [
+    ("posts", "/posts/**", "https://jsonplaceholder.typicode.com", []),
+    ("quotes", "/quotes/**", "https://dummyjson.com", []),
+    ("dogs", "/api/breeds/**", "https://dog.ceo", []),
+    ("httpbin", "/test/**", "https://httpbin.org", ["StripPrefix=1"]),
+]
 MAX_SEND = 50
 
 M_REQ = Counter("traffic_requests", "Requests sent, by what the user got", ["client", "result"])
@@ -110,6 +118,12 @@ class Demo:
                 "admissionMode": "ADAPTIVE_FAIR", "lbStrategy": "HEALTH_SCORE"})
         await self.set_servers(SERVERS)
         await self.set_protection(True)
+        for route_id, path, url, filters in PUBLIC_ROUTES:
+            if route_id not in routes:
+                await self.admin("POST", "/admin/routes", {
+                    "routeId": route_id, "uri": url, "predicates": [f"Path={path}"], "filters": filters,
+                    "admissionMode": "ADAPTIVE_FAIR", "lbStrategy": "HEALTH_SCORE"})
+                await self.admin("POST", f"/admin/routes/{route_id}/backends", {"url": url, "weight": 1})
         existing = {c["name"]: c for c in await self.admin("GET", "/admin/clients")}
         for name in CLIENTS:
             if name in existing:

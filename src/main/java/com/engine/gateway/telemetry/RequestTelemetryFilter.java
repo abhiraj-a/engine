@@ -39,11 +39,13 @@ public class RequestTelemetryFilter implements GlobalFilter, Ordered {
     private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9-]{8,64}");
 
     private final MeterRegistry meters;
+    private final RecentRequests recent;
     private final Map<String, Counter> counters = new ConcurrentHashMap<>();
     private final Map<String, Timer> timers = new ConcurrentHashMap<>();
 
-    public RequestTelemetryFilter(MeterRegistry meters) {
+    public RequestTelemetryFilter(MeterRegistry meters, RecentRequests recent) {
         this.meters = meters;
+        this.recent = recent;
     }
 
     @Override
@@ -107,6 +109,15 @@ public class RequestTelemetryFilter implements GlobalFilter, Ordered {
                         .register(meters))
                 .record(nanos, TimeUnit.NANOSECONDS);
 
+        String backendUrl = exchange.getAttribute(RequestAttributes.BACKEND_URL);
+        ServerHttpRequest req = exchange.getRequest();
+        String query = req.getURI().getRawQuery();
+        String path = req.getURI().getRawPath() + (query != null ? "?" + query : "");
+        recent.add(System.currentTimeMillis(), req.getMethod().name(),
+                path.length() > 200 ? path.substring(0, 200) : path, routeId, clientName, status,
+                result(outcome, status, signal), RecentRequests.serverLabel(backendUrl),
+                Math.round(nanos / 1e6), callerAddress(req));
+
         if (access.isDebugEnabled()) {
             access.debug("{} {} {} route={} client={} status={} outcome={} backend={} {}ms",
                     exchange.getAttribute(RequestAttributes.CORRELATION_ID),
@@ -115,6 +126,31 @@ public class RequestTelemetryFilter implements GlobalFilter, Ordered {
                     exchange.getAttributeOrDefault(RequestAttributes.BACKEND_URL, "-"),
                     String.format("%.1f", nanos / 1e6));
         }
+    }
+
+    /** The result shown in the live request list. */
+    static String result(Outcome outcome, int status, SignalType signal) {
+        return switch (outcome) {
+            case QUOTA_EXCEEDED, SHED, CIRCUIT_OPEN -> "limited";
+            case UNAUTHORIZED, FORBIDDEN, NO_ROUTE -> "denied";
+            case UPSTREAM_TIMEOUT -> "timeout";
+            case UPSTREAM_ERROR -> "failed";
+            case FORWARDED -> signal == SignalType.CANCEL ? "timeout" : status >= 500 ? "failed" : "ok";
+        };
+    }
+
+    /** The original caller: the public tunnel and proxies put it in a header. */
+    static String callerAddress(ServerHttpRequest req) {
+        String cf = req.getHeaders().getFirst("CF-Connecting-IP");
+        if (cf != null && !cf.isBlank()) {
+            return cf.trim();
+        }
+        String xff = req.getHeaders().getFirst("X-Forwarded-For");
+        if (xff != null && !xff.isBlank()) {
+            return xff.split(",")[0].trim();
+        }
+        return req.getRemoteAddress() != null && req.getRemoteAddress().getAddress() != null
+                ? req.getRemoteAddress().getAddress().getHostAddress() : "-";
     }
 
     @Override

@@ -10,8 +10,8 @@ export default function Feed({ panel, refreshMs }) {
     <Panel title={panel.title} desc={panel.desc} className="table-panel"
            actions={<a className="panel-link" href="#/requests">all requests</a>}>
       <RequestTable rows={rows} compact />
-      {!error && items.length === 0 && <div className="empty">No requests yet. Start traffic on the Load test page.</div>}
-      {error && items.length === 0 && <div className="empty">Traffic service not reachable</div>}
+      {!error && items.length === 0 && <div className="empty">No requests yet. Send one with curl, or start traffic on the Load test page.</div>}
+      {error && items.length === 0 && <div className="empty">Gateway not reachable</div>}
     </Panel>
   )
 }
@@ -22,7 +22,7 @@ export function RequestTable({ rows, compact = false }) {
       <thead>
         <tr>
           <th>Time</th>{!compact && <th>#</th>}<th>Client</th>{!compact && <th>Request</th>}
-          <th>Status</th><th>Result</th><th>Server</th><th className="num">Took</th>
+          <th>Status</th><th>Result</th><th>Server</th><th className="num">Took</th>{!compact && <th>From</th>}
         </tr>
       </thead>
       <tbody>
@@ -33,11 +33,12 @@ export function RequestTable({ rows, compact = false }) {
               <td className="mono">{clock(r.t)}{!compact && `.${String(r.t % 1000).padStart(3, '0')}`}</td>
               {!compact && <td className="mono dim">{r.id}</td>}
               <td>{r.client}</td>
-              {!compact && <td className="mono">GET {r.path}</td>}
+              {!compact && <td className="mono">{r.method ?? 'GET'} {r.path}</td>}
               <td className="mono">{r.status || '-'}</td>
               <td style={{ color }}>{label}</td>
               <td>{r.server || <span className="dim">-</span>}</td>
               <td className="mono num">{r.ms} ms</td>
+              {!compact && <td className="mono dim">{r.from}</td>}
             </tr>
           )
         })}

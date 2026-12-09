@@ -18,6 +18,10 @@ import reactor.core.publisher.Mono;
 /**
  * Requires the admin key on every {@code /admin/**} request, sent as {@code X-Admin-Key}
  * or {@code Authorization: Bearer <key>}. The gateway refuses to start without a key.
+ *
+ * <p>Requests that arrive through the public Cloudflare tunnel (they carry
+ * {@code CF-Connecting-IP}) are refused outright: the admin API is only reachable from the
+ * machine and network the gateway runs on.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
@@ -25,6 +29,7 @@ public class AdminAuthFilter implements WebFilter {
 
     private static final Logger log = LoggerFactory.getLogger(AdminAuthFilter.class);
     public static final String ADMIN_KEY_HEADER = "X-Admin-Key";
+    public static final String TUNNEL_HEADER = "CF-Connecting-IP";
 
     private final String adminKey;
 
@@ -48,6 +53,10 @@ public class AdminAuthFilter implements WebFilter {
         }
         if (exchange.getRequest().getMethod() == HttpMethod.OPTIONS) {
             return chain.filter(exchange);
+        }
+        if (exchange.getRequest().getHeaders().containsKey(TUNNEL_HEADER)) {
+            return JsonResponses.error(exchange, HttpStatus.FORBIDDEN, "admin_not_public",
+                    "The admin API is not available over the public link.");
         }
         String presented = exchange.getRequest().getHeaders().getFirst(ADMIN_KEY_HEADER);
         if (presented == null) {

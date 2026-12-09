@@ -17,5 +17,7 @@ public final class RequestAttributes {
     public static final String HEADER_CORRELATION_ID = "X-Correlation-Id";
     public static final String HEADER_CLIENT = "X-Engine-Client";
     public static final String HEADER_API_KEY = "X-Api-Key";
+    /** Accepted in place of X-Api-Key, as in the first version of the gateway. */
+    public static final String HEADER_CLIENT_ID = "X-Client-Id";
     public static final String HEADER_BACKEND = "X-Engine-Backend";
 }

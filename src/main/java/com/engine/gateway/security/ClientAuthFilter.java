@@ -15,7 +15,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
- * Authenticates proxied requests by API key ({@code X-Api-Key}, or
+ * Authenticates proxied requests by API key ({@code X-Api-Key}, {@code X-Client-Id}, or
  * {@code Authorization: Bearer eng_...}).
  *
  * <p>The credential is removed before the request is forwarded, so upstream services
@@ -40,6 +40,9 @@ public class ClientAuthFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         HttpHeaders headers = exchange.getRequest().getHeaders();
         String key = headers.getFirst(RequestAttributes.HEADER_API_KEY);
+        if (key == null) {
+            key = headers.getFirst(RequestAttributes.HEADER_CLIENT_ID);
+        }
         boolean keyInAuthorization = false;
         if (key == null) {
             String auth = headers.getFirst(HttpHeaders.AUTHORIZATION);
@@ -55,7 +58,7 @@ public class ClientAuthFilter implements GlobalFilter, Ordered {
                 return proceed(exchange, chain, ClientIdentity.anonymous(security.anonymousWeight()), false);
             }
             return reject(exchange, HttpStatus.UNAUTHORIZED, Outcome.UNAUTHORIZED, "missing_api_key",
-                    "Send your API key in the X-Api-Key header.");
+                    "Send your API key in the X-Api-Key (or X-Client-Id) header.");
         }
         if (!ApiKeys.looksLikeKey(key)) {
             return reject(exchange, HttpStatus.UNAUTHORIZED, Outcome.UNAUTHORIZED, "invalid_api_key",
@@ -83,6 +86,7 @@ public class ClientAuthFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest().mutate()
                 .headers(h -> {
                     h.remove(RequestAttributes.HEADER_API_KEY);
+                    h.remove(RequestAttributes.HEADER_CLIENT_ID);
                     h.remove(RequestAttributes.HEADER_CLIENT);
                     if (stripAuthorization) {
                         h.remove(HttpHeaders.AUTHORIZATION);

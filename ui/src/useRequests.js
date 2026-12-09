@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { recent } from './api.js'
 
 /**
- * Live list of the requests the traffic service has sent (newest last). Asks only for requests
- * newer than the last one it has, every `ms`.
+ * Live list of every request the gateway handled, from any client (newest last): the demo
+ * clients and anyone sending requests with their own key, e.g. curl from another laptop.
+ * Asks only for requests newer than the last one it has, every `ms`.
  */
 export default function useRequests(ms = 1000, keep = 2000) {
   const [items, setItems] = useState([])
@@ -17,7 +18,7 @@ export default function useRequests(ms = 1000, keep = 2000) {
         if (!alive) return
         setError(null)
         if (batch.length) {
-          // The traffic service restarted: its ids start again from 1.
+          // The gateway restarted: its ids start again from 1.
           if (batch[0].id < last.current) { last.current = 0; setItems([]) }
           last.current = batch[batch.length - 1].id
           setItems((old) => old.concat(batch).slice(-keep))
@@ -36,7 +37,7 @@ export default function useRequests(ms = 1000, keep = 2000) {
 /** Counts by result over the last `seconds`. */
 export function summarize(items, seconds = 10, filter = () => true) {
   const since = Date.now() - seconds * 1000
-  const s = { total: 0, ok: 0, limited: 0, failed: 0, timeout: 0 }
+  const s = { total: 0, ok: 0, limited: 0, failed: 0, timeout: 0, denied: 0 }
   for (let i = items.length - 1; i >= 0 && items[i].t >= since; i--) {
     if (!filter(items[i])) continue
     s.total++
@@ -50,4 +51,5 @@ export const RESULT = {
   limited: ['Asked to retry', '#e3b341'],
   failed: ['Failed', '#f85149'],
   timeout: ['Timed out', '#f85149'],
+  denied: ['Rejected (no valid key)', '#f85149'],
 }

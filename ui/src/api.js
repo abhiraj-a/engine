@@ -34,7 +34,7 @@ export const decisions = () => getJson('/api/decisions')
 
 // ---- traffic service (the load generator) ----
 export const trafficState = () => getJson('/api/ctl/state')
-export const recent = (after) => getJson(`/api/ctl/recent?after=${after}`)
+export const recent = (after) => getJson(`/api/requests?after=${after}`)
 export const setRate = (client, rps) =>
   getJson(`/api/ctl/set?client=${encodeURIComponent(client)}&rps=${rps}`)
 export const send = (client, n) => getJson(`/api/ctl/send?client=${encodeURIComponent(client)}&n=${n}`)

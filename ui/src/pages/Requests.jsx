@@ -2,14 +2,13 @@ import { useMemo, useState } from 'react'
 import useRequests, { RESULT, summarize } from '../useRequests.js'
 import { RequestTable } from '../panels/Feed.jsx'
 
-const CLIENTS = ['web-app', 'mobile-app', 'partner-api', 'scraper-bot']
-
-/** Every request the clients send, as it happens. */
+/** Every request the gateway handles, from any client, as it happens. */
 export default function Requests({ refreshMs }) {
   const [paused, setPaused] = useState(false)
   const [client, setClient] = useState('')
   const [result, setResult] = useState('')
   const { items, error } = useRequests(paused ? 0 : Math.min(refreshMs || 1000, 1000), 3000)
+  const clients = useMemo(() => [...new Set(items.map((r) => r.client))].sort(), [items])
   const match = (r) => (!client || r.client === client) && (!result || r.result === result)
   const last10 = summarize(items, 10, match)
   const rows = useMemo(() => items.filter(match).slice(-300).reverse(), [items, client, result]) // eslint-disable-line
@@ -25,7 +24,7 @@ export default function Requests({ refreshMs }) {
         <div className="filters">
           <select value={client} onChange={(e) => setClient(e.target.value)}>
             <option value="">All clients</option>
-            {CLIENTS.map((c) => <option key={c}>{c}</option>)}
+            {clients.map((c) => <option key={c}>{c}</option>)}
           </select>
           <select value={result} onChange={(e) => setResult(e.target.value)}>
             <option value="">All results</option>
@@ -42,10 +41,10 @@ export default function Requests({ refreshMs }) {
           {!error && rows.length === 0 && (
             <div className="empty">No requests yet. Open the <a href="#/load-test" target="_blank" rel="noreferrer">Load test</a> page and send some.</div>
           )}
-          {error && <div className="empty">Traffic service not reachable</div>}
+          {error && <div className="empty">Gateway not reachable</div>}
         </div>
       </section>
-      <p className="note">Showing the newest 300 matching requests. Each one is a real HTTP request sent through the gateway with the client's API key.</p>
+      <p className="note">Showing the newest 300 matching requests the gateway handled: the demo clients and anyone sending requests with their own API key (for example curl from another laptop). "From" is the caller's address.</p>
     </div>
   )
 }

@@ -175,6 +175,27 @@ Requires JDK 21+. The `local` profile uses an in-memory H2 database.
 For PostgreSQL, set `ENGINE_DB_URL`, `ENGINE_DB_USERNAME`, `ENGINE_DB_PASSWORD` and
 `ENGINE_ADMIN_KEY` (see `.env.example`). The schema is created or upgraded on start.
 
+### Requests from another computer
+
+Anyone with a client key can send real requests through the gateway, from any machine that can reach
+it (on the same network, or through a public HTTPS link such as a Cloudflare tunnel to port 8080).
+Each request appears in the dashboard's request list with its client name, result and the server
+that answered.
+
+```bash
+# create a key (admin API, on the gateway's machine; the key is shown once)
+curl -X POST localhost:8080/admin/clients -H "X-Admin-Key: $ENGINE_ADMIN_KEY"      -H "Content-Type: application/json" -d '{"name":"teammate-laptop"}'
+
+# from the other computer: a public API through the gateway ...
+curl https://<gateway-link>/posts/1 -H "X-Client-Id: eng_..."
+# ... or the demo servers, at high rate (standard-library Python, nothing to install)
+python tools/flood.py --url https://<gateway-link>/shop/item --key eng_... --rps 60 --seconds 60
+```
+
+Public-API routes created at start: `/posts/**` (jsonplaceholder), `/quotes/**` (dummyjson),
+`/api/breeds/**` (dog.ceo), `/test/**` (httpbin, prefix stripped). Requests that come through the
+Cloudflare tunnel (they carry `CF-Connecting-IP`) cannot use the admin API or the load test controls.
+
 ## Terminal UI
 
 ```

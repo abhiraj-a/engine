@@ -105,6 +105,24 @@ class GatewayIntegrationTest {
         assertThat(echo.get("apiKeyForwarded").asBoolean()).isFalse();
         assertThat(echo.get("path").asText()).isEqualTo("/echo/ping?q=1");
 
+        // X-Client-Id is accepted in place of X-Api-Key and is not forwarded either.
+        JsonNode byClientId = web.get().uri("/echo/ping")
+                .header("X-Client-Id", apiKey)
+                .exchange().expectStatus().isOk()
+                .expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertThat(byClientId.get("client").asText()).isEqualTo(clientId);
+
+        // Every handled request is in the live request list, with client, result and caller.
+        admin(web.get().uri("/admin/telemetry/requests/recent?after=0")).exchange().expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[?(@.path == '/echo/ping?q=1')].client").isEqualTo(java.util.List.of("tester"))
+                .jsonPath("$[?(@.path == '/echo/ping?q=1')].result").isEqualTo(java.util.List.of("ok"))
+                .jsonPath("$[?(@.status == 401)].result").value(r -> assertThat(r.toString()).contains("denied"));
+
+        // The admin API is refused for requests that came through the public tunnel.
+        admin(web.get().uri("/admin/routes")).header("CF-Connecting-IP", "203.0.113.7").exchange()
+                .expectStatus().isForbidden();
+
         // Plan quota answers 429.
         admin(web.patch().uri("/admin/clients/" + clientId)).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("quotaRps", 0.5, "quotaBurst", 1)).exchange().expectStatus().isOk();

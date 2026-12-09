@@ -7,7 +7,7 @@
     {
      "type": "stat",
      "title": "Requests / s",
-     "expr": "sum(rate(traffic_requests_total[10s])) or vector(0)",
+     "expr": "sum(rate(engine_requests_total[10s])) or vector(0)",
      "unit": "reqps",
      "decimals": 1,
      "thresholds": [
@@ -27,7 +27,7 @@
     {
      "type": "stat",
      "title": "Requests since start",
-     "expr": "sum(traffic_requests_total) or vector(0)",
+     "expr": "sum(engine_requests_total) or vector(0)",
      "unit": "none",
      "decimals": 0,
      "thresholds": [
@@ -1359,7 +1359,7 @@
   {
    "type": "stat",
    "title": "Requests / s",
-   "expr": "sum(rate(traffic_requests_total[10s])) or vector(0)",
+   "expr": "sum(rate(engine_requests_total[10s])) or vector(0)",
    "unit": "reqps",
    "decimals": 1,
    "thresholds": [

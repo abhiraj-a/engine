@@ -29,8 +29,9 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      ENGINE_DB_URL: r2dbc:postgresql://postgres:5432/engine
-      ENGINE_DB_USERNAME: engine
+      # Database: the local postgres container by default; set these in .env to use Neon instead.
+      ENGINE_DB_URL: ${ENGINE_DB_URL:-r2dbc:postgresql://postgres:5432/engine}
+      ENGINE_DB_USERNAME: ${ENGINE_DB_USERNAME:-engine}
       ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-engine}
       ENGINE_ADMIN_KEY: ${ENGINE_ADMIN_KEY:-change-me-local-admin-key}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
@@ -61,7 +62,9 @@ services:
   # Live dashboard: React app served by nginx, which also proxies its read-only data calls.
   ui:
     build: ./ui
-    depends_on: [prometheus, traffic, ml]
+    depends_on: [prometheus, traffic, ml, gateway]
+    environment:
+      ENGINE_ADMIN_KEY: ${ENGINE_ADMIN_KEY:-change-me-local-admin-key}
     ports:
       - "127.0.0.1:3000:80"
 
@@ -130,7 +133,7 @@ services:
     environment:
       GATEWAY_URL: http://gateway:8080
       ENGINE_ADMIN_KEY: ${ENGINE_ADMIN_KEY:-change-me-local-admin-key}
-      DB_DSN: postgresql://engine:${ENGINE_DB_PASSWORD:-engine}@postgres:5432/engine
+      DB_DSN: ${ML_DB_DSN:-postgresql://engine:${ENGINE_DB_PASSWORD:-engine}@postgres:5432/engine}
       ROUTE: shop
       STANDBY_URL: http://backend-4:9000
     ports:

@@ -39,6 +39,19 @@ class LoadBalancerFilterTest {
     }
 
     @Test
+    void idleDegradedBackendRecoversThroughProbes() throws Exception {
+        BackendHealth h = new BackendHealth(3, 5, 50);
+        for (int i = 0; i < 3; i++) {
+            h.recordFailure(10);
+        }
+        h.recordProbeSuccess();   // the failures are recent: stays degraded
+        assertThat(h.state()).isEqualTo(BackendHealth.State.DEGRADED);
+        Thread.sleep(80);
+        h.recordProbeSuccess();   // quiet for longer than the ejection period: healthy again
+        assertThat(h.state()).isEqualTo(BackendHealth.State.HEALTHY);
+    }
+
+    @Test
     void peakEwmaReactsToSlowSamplesImmediately() {
         BackendHealth h = new BackendHealth(3, 5, 1000);
         h.recordSuccess(10);

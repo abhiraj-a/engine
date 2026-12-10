@@ -90,11 +90,19 @@ public final class BackendHealth {
         }
     }
 
-    /** An active probe succeeded: an ejected instance may take traffic again. */
+    /**
+     * An active probe succeeded: an ejected instance may take traffic again (as DEGRADED).
+     * A DEGRADED instance whose last failure is older than the ejection period is marked
+     * HEALTHY again, so it does not stay degraded just because no traffic arrives to prove it.
+     */
     public void recordProbeSuccess() {
         if (state.get() == State.EJECTED) {
             consecutiveFailures.set(Math.max(0, degradedAfter - 1));
             state.compareAndSet(State.EJECTED, State.DEGRADED);
+        } else if (state.get() == State.DEGRADED
+                && System.currentTimeMillis() - lastFailureMillis >= ejectMillis) {
+            consecutiveFailures.set(0);
+            state.compareAndSet(State.DEGRADED, State.HEALTHY);
         }
     }
 
